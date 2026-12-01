@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>My Schedule</title>
+  <meta name="color-scheme" content="light dark" />
+  <script>
+    // Apply the saved theme before the page paints, so there's no flash of the wrong colours.
+    try {
+      const t = localStorage.getItem('my-schedule-theme');
+      if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t;
+    } catch (e) { /* storage unavailable: follow the device */ }
+  </script>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="app-header">
+    <h1>My Schedule</h1>
+    <nav class="segmented screen-tabs" aria-label="Screens">
+      <button type="button" data-screen="calendar">Calendar</button>
+      <button type="button" data-screen="routines">Routines</button>
+    </nav>
+    <div class="locale">
+      <label for="countrySelect">Holidays</label>
+      <select id="countrySelect" aria-label="Country for holidays"></select>
+      <select id="regionSelect" aria-label="State or region" hidden></select>
+      <label id="optionalWrap" class="small-check" hidden title="Also count optional / restricted holidays as days off">
+        <input type="checkbox" id="optOptional" /> Optional holidays
+      </label>
+      <span id="holidayStatus" class="status"></span>
+    </div>
+    <div class="header-actions">
+      <div class="segmented theme-switch" role="radiogroup" aria-label="Colour theme">
+        <button type="button" data-theme-choice="auto" role="radio" title="Follow your device's setting"><span class="ico">◐</span><span class="txt">Auto</span></button>
+        <button type="button" data-theme-choice="light" role="radio" title="Light mode"><span class="ico">☀</span><span class="txt">Light</span></button>
+        <button type="button" data-theme-choice="dark" role="radio" title="Dark mode"><span class="ico">☾</span><span class="txt">Dark</span></button>
+      </div>
+      <button id="exportBtn" class="btn ghost small" title="Download your data as JSON">Export</button>
+      <label class="btn ghost small" title="Load data from a JSON export">
+        Import<input id="importInput" type="file" accept="application/json" hidden />
+      </label>
+    </div>
+  </header>
+
+  <!-- ============ Calendar screen ============ -->
+  <main id="calendarScreen" class="layout">
+    <section class="card calendar-card">
+      <div class="cal-toolbar">
+        <div class="nav">
+          <button id="prevBtn" class="btn icon" aria-label="Previous">&#8249;</button>
+          <button id="nextBtn" class="btn icon" aria-label="Next">&#8250;</button>
+          <button id="todayBtn" class="btn ghost small">Today</button>
+        </div>
+        <h2 id="rangeLabel"></h2>
+        <div class="segmented" role="group" aria-label="Calendar view">
+          <button type="button" data-view="month">Month</button>
+          <button type="button" data-view="week">Week</button>
+        </div>
+      </div>
+
+      <div class="mode-bar" role="radiogroup" aria-label="Click action">
+        <span class="mode-label">Clicking a day:</span>
+        <label><input type="radio" name="mode" value="select" checked /> Opens it / adds an entry</label>
+        <label><input type="radio" name="mode" value="track" /> Toggles tracking</label>
+        <label><input type="radio" name="mode" value="holiday" /> Toggles holiday</label>
+      </div>
+
+      <div id="calendarView"></div>
+
+      <div class="legend">
+        <span><i class="sw tracked"></i>Weekday (tracked)</span>
+        <span><i class="sw weekend"></i>Weekend</span>
+        <span><i class="sw holiday"></i>Holiday / day off</span>
+        <span><i class="sw manual"></i>Manual entry</span>
+      </div>
+
+      <div id="stats" class="stats"></div>
+    </section>
+
+    <aside class="sidebar">
+      <section class="card"><div id="dayPanel"></div></section>
+
+      <section class="card">
+        <div class="card-head">
+          <h3>Automatic routines</h3>
+          <button id="manageRoutinesBtn" class="btn ghost small">Manage routines</button>
+        </div>
+        <div id="assignSummary"></div>
+      </section>
+
+      <section class="card">
+        <h3>Days off</h3>
+        <div class="settings">
+          <label><input type="checkbox" id="optWeekends" /> Automatically add weekends</label>
+        </div>
+
+        <form id="holidayForm" class="holiday-form">
+          <input type="date" id="holidayDate" required aria-label="Holiday date" />
+          <input type="text" id="holidayName" placeholder="Holiday name" aria-label="Holiday name" />
+          <button class="btn small" type="submit">Add holiday</button>
+        </form>
+
+        <div class="list-header">
+          <h4 id="offListTitle"></h4>
+          <label class="small-check"><input type="checkbox" id="showWeekends" /> Show weekends</label>
+        </div>
+        <ul id="offList" class="off-list"></ul>
+      </section>
+    </aside>
+  </main>
+
+  <!-- ============ Routines screen ============ -->
+  <main id="routinesScreen" class="routines-screen" hidden>
+    <section class="card">
+      <h2 class="screen-title">Which routine runs when</h2>
+      <p class="hint">Pick a routine for each type of day. Every day on the calendar gets its routine automatically —
+        you can still change any single day by hand from the calendar.</p>
+      <div id="typeCards" class="type-grid"></div>
+    </section>
+
+    <div class="routines-split">
+      <section class="card">
+        <div class="card-head">
+          <h3>Your routines</h3>
+          <button id="newRoutineBtn" class="btn small">+ New routine</button>
+        </div>
+        <div id="library" class="library-grid"></div>
+      </section>
+
+      <section class="card">
+        <h3>Coming up</h3>
+        <p class="hint">What the next two weeks will look like.</p>
+        <ul id="upcoming" class="upcoming"></ul>
+      </section>
+    </div>
+  </main>
+
+  <dialog id="routineDialog" class="dialog"></dialog>
+  <dialog id="entryDialog" class="dialog"></dialog>
+  <dialog id="confirmDialog" class="dialog small"></dialog>
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+
+  <!-- Holiday data for ~200 countries: date-holidays v3.39.2 (ISC / CC-BY-SA-4.0), see vendor/date-holidays-LICENSE -->
+  <script src="vendor/date-holidays-3.39.2.min.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
